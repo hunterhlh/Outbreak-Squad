@@ -19,13 +19,15 @@ var _wait := 0.0
 var _choices := {}           # gate pair id -> x position we decided to go for
 var _revived_this_try := false
 var _wander_x := 0.0
+var _retarget := 0.0
 var _total_attempts := 0
 
 const SKILL := {
 	#            wrong gate %, react distance, move speed, aims at zombies
-	"pro":    {"mistake": 0.0,  "react": 32.0, "speed": 7.0, "aim": 1.0},
-	"avg":    {"mistake": 0.12, "react": 26.0, "speed": 5.0, "aim": 0.7},
-	"casual": {"mistake": 0.28, "react": 20.0, "speed": 4.0, "aim": 0.35},
+	#            wrong gate %, react distance, move speed, aim error (units), re-aim delay (s)
+	"pro":    {"mistake": 0.0,  "react": 32.0, "speed": 7.0, "aim_err": 0.3, "retarget": 0.15},
+	"avg":    {"mistake": 0.12, "react": 26.0, "speed": 5.0, "aim_err": 0.8, "retarget": 0.35},
+	"casual": {"mistake": 0.28, "react": 20.0, "speed": 4.0, "aim_err": 1.4, "retarget": 0.6},
 }
 
 
@@ -90,18 +92,19 @@ func _steer(lvl: Node3D, delta: float) -> void:
 				pick = pair[1]
 			_choices[pair_id] = pick.position.x
 		target_x = _choices[pair_id]
-	elif lvl.enemies.size() > 0 and rng.randf() < sk.aim:
-		var sum := 0.0
-		var n := 0
-		for e in lvl.enemies:
-			if e.position.z > -25.0:
-				sum += e.position.x
-				n += 1
-		if n > 0:
-			target_x = sum / n
 	else:
-		if rng.randf() < 0.01:
-			_wander_x = rng.randf_range(-2.0, 2.0)
+		# aim: every so often pick the closest threat and line up on it (with some sloppiness)
+		_retarget -= delta
+		if _retarget <= 0.0:
+			_retarget = sk.retarget
+			var best: Node3D = null
+			for e in lvl.enemies:
+				if e.position.z > -28.0 and (best == null or e.position.z > best.position.z or e.is_boss):
+					best = e
+					if e.is_boss:
+						break
+			if best:
+				_wander_x = best.position.x + rng.randf_range(-sk.aim_err, sk.aim_err)
 		target_x = _wander_x
 	var step: float = sk.speed * delta
 	sq.move_by(clamp(target_x - sq.position.x, -step, step))

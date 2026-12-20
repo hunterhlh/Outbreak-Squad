@@ -136,7 +136,6 @@ func _shoot() -> void:
 	# total squad damage is split across the bullets we actually draw
 	var per_shooter: float = gun.damage * dmg_mult * pow(float(count), GameData.DAMAGE_COUNT_EXP) / float(shooters)
 	var pellets: int = gun.pellets
-	var boss: Node3D = level.boss
 	for i in shooters:
 		# fire from an actual soldier in the crowd
 		var x: float = position.x
@@ -148,7 +147,4 @@ func _shoot() -> void:
 				angle = lerp(-gun.spread, gun.spread, p / float(pellets - 1))
 			else:
 				angle = randf_range(-gun.spread, gun.spread)
-			if boss:  # everyone focuses fire on the boss
-				var dz: float = max(abs(boss.position.z), 1.0)
-				angle += atan2(boss.position.x - x, dz)
 			level.spawn_bullet(Vector3(x, 0.55, -radius() * 0.6), angle, per_shooter, gun, 1.0 / float(pellets * shooters))

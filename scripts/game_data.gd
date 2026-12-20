@@ -6,11 +6,11 @@ extends Node
 # fire_rate = shots per second, damage = per bullet, pellets = bullets per shot,
 # spread = how wide pellets fan out, splash = explosion radius (0 = none)
 const GUNS := {
-	"rifle":   {"name": "Rifle",   "cost": 0,    "fire_rate": 2.5, "damage": 1.0, "pellets": 1, "spread": 0.0,  "speed": 34.0, "splash": 0.0, "color": "ffe066"},
-	"smg":     {"name": "SMG",     "cost": 750,  "fire_rate": 5.0, "damage": 0.6, "pellets": 1, "spread": 0.05, "speed": 36.0, "splash": 0.0, "color": "8ef0ff"},
-	"shotgun": {"name": "Shotgun", "cost": 2200, "fire_rate": 1.6, "damage": 0.75, "pellets": 4, "spread": 0.18, "speed": 30.0, "splash": 0.0, "color": "ffa94d"},
-	"minigun": {"name": "Minigun", "cost": 6500, "fire_rate": 9.0, "damage": 0.5, "pellets": 1, "spread": 0.08, "speed": 40.0, "splash": 0.0, "color": "ff6b6b"},
-	"rocket":  {"name": "Rockets", "cost": 15000, "fire_rate": 1.2, "damage": 3.0, "pellets": 1, "spread": 0.0,  "speed": 24.0, "splash": 2.2, "color": "b197fc"},
+	"rifle":   {"name": "Rifle",   "cost": 0,    "fire_rate": 1.25, "damage": 2, "pellets": 1, "spread": 0.0,  "speed": 34.0, "splash": 0.0, "color": "ffe066"},
+	"smg":     {"name": "SMG",     "cost": 750,  "fire_rate": 2.5, "damage": 1.2, "pellets": 1, "spread": 0.05, "speed": 36.0, "splash": 0.0, "color": "8ef0ff"},
+	"shotgun": {"name": "Shotgun", "cost": 2200, "fire_rate": 0.8, "damage": 1.5, "pellets": 4, "spread": 0.18, "speed": 30.0, "splash": 0.0, "color": "ffa94d"},
+	"minigun": {"name": "Minigun", "cost": 6500, "fire_rate": 4.5, "damage": 1, "pellets": 1, "spread": 0.08, "speed": 40.0, "splash": 0.0, "color": "ff6b6b"},
+	"rocket":  {"name": "Rockets", "cost": 15000, "fire_rate": 0.6, "damage": 6, "pellets": 1, "spread": 0.0,  "speed": 24.0, "splash": 2.2, "color": "b197fc"},
 }
 const GUN_ORDER := ["rifle", "smg", "shotgun", "minigun", "rocket"]
 
@@ -31,7 +31,7 @@ const TROOP_ORDER := ["recruit", "ranger", "heavy", "commando", "cyborg"]
 const ENEMIES := {
 	"grunt":  {"hp": 1.2,   "speed": 1.4, "power": 1,  "scale": 1.0, "coins": 0.25, "from_level": 1},
 	"runner": {"hp": 0.8,   "speed": 4.0, "power": 1,  "scale": 0.9, "coins": 0.3,  "from_level": 3},
-	"brute":  {"hp": 24.0,  "speed": 0.5, "power": 4,  "scale": 1.6, "coins": 3.0,  "from_level": 2},
+	"brute":  {"hp": 20.0,  "speed": 0.5, "power": 3,  "scale": 1.6, "coins": 3.0,  "from_level": 2},
 	"boss":   {"hp": 110.0, "speed": 0.0, "power": 4,  "scale": 3.6, "coins": 30.0, "from_level": 1},
 }
 
@@ -48,7 +48,6 @@ const UPGRADE_ORDER := ["start_troops", "damage", "fire_rate", "coin_bonus"]
 # ---------------- TUNING ----------------
 const WORLD_SPEED := 6.0          # how fast the road (and gates) scroll at you
 # every bullet that hits a "+" or "-" gate adds 1 to it
-const GATE_HIT_RANGE := 5.0      # gates only count hits once they're this close (keeps gate numbers sane)
 # bullets per volley = 1 + log2(squad size): 1 guy = 1, 2 = 2, 5 = 3, 10 = 4, 20 = 5, 50 = 6, 100 = 7
 const SHOTS_LOG_BASE := 2.0
 const MAX_SHOOTERS := 24          # cap per volley (total damage still scales with squad size)
@@ -66,6 +65,7 @@ const WALL_BASE := 3.0
 const WALL_PER_LEVEL := 0.5
 const WALL_PER_POWER := 2.0
 const MAX_ZOMBIES_PER_SPAWN := 90.0
+const BOSS_SIDE_SPEED := 1.4      # how fast the boss follows you side to side
 const BACKLOG_DISCOUNT := 0.8     # each zombie still alive shrinks the next wave by this much
 const FIREPOWER_CROWD := 0.4      # 0 = upgrades never bring bigger hordes, 1 = hordes fully keep up with you
 
@@ -73,19 +73,19 @@ const FIREPOWER_CROWD := 0.4      # 0 = upgrades never bring bigger hordes, 1 = 
 # ---------------- DIFFICULTY CURVE ----------------
 # Levels 1-3 are a warm-up. After that zombies get tougher every level, faster than
 # you get stronger for free, so upgrades / guns / troops are what keep you winning.
-const EASE := [0.45, 0.55, 0.65, 0.8, 0.9]   # zombie crowd size for levels 1-5
-const HP_LINEAR := 0.14
-const HP_SQUARE := 0.0
+const EASE := [0.45, 0.55, 0.65, 0.72, 0.77, 0.81, 0.85, 0.88, 0.91, 0.94, 0.97]   # zombie crowd size for levels 1-11
+const HP_LINEAR := 0.1
+const HP_SQUARE := 0.0025
 const BOSS_LINEAR := 0.25
 const BOSS_SQUARE := 0.003
 
 
 # inside a level, zombie toughness ramps from START to END (x the level's normal toughness)
-const LEVEL_START_HP := 0.6
+const LEVEL_START_HP := 0.5
 const LEVEL_END_HP := 1.4
 
-const LOSE_BONUS_BASE := 15
-const LOSE_BONUS_PER_LEVEL := 4
+const LOSE_BONUS_BASE := 25
+const LOSE_BONUS_PER_LEVEL := 6
 
 
 func lose_bonus(n: int) -> int:

@@ -37,7 +37,6 @@ It is not open source: please don't copy, re-publish, or ship this game or its c
 
 ## Quick tuning knobs (game_data.gd, bottom)
 - `WORLD_SPEED`: how fast stuff comes at you
-- `GATE_HIT_RANGE`: how close a gate has to be before bullets count on it (+1 per bullet)
 - `SHOTS_LOG_BASE` / `MAX_SHOOTERS`: how many bullets fly per volley as your squad grows (1 + log of squad size)
 - `DAMAGE_COUNT_EXP`: how much a bigger crowd boosts damage
 - `BASE_START`: soldiers you start with

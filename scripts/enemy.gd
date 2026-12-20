@@ -12,11 +12,15 @@ var is_boss := false
 var at_line := false  # boss: stopped at your squad and fighting
 
 # random movement personality (see level._wander)
+const PATTERNS := ["zigzag", "drift", "lunge", "weave"]
+var pattern: String = PATTERNS[randi() % PATTERNS.size()]
 var speed_mult := randf_range(0.7, 1.35)
-var weave_amp := randf_range(0.2, 0.9)
-var weave_freq := randf_range(0.7, 2.2)
+var side_speed := randf_range(1.6, 3.2)     # how fast it moves sideways
+var vx := side_speed * (1.0 if randf() < 0.5 else -1.0)
+var turn_timer := randf_range(0.3, 1.4)     # zigzag / lunge timing
+var lunge_t := 0.0
+var weave_freq := randf_range(1.2, 2.6)
 var weave_phase := randf() * TAU
-var chase := randf_range(0.8, 2.2)
 var wander_t := 0.0
 var stumble := -randf_range(0.0, 4.0)
 

@@ -91,7 +91,7 @@ func _gate_pair(rng: RandomNumberGenerator, i: int) -> Array:
 	var add_v := float(int(rng.randi_range(2, 5) * s))
 	var big_add := float(int(rng.randi_range(5, 9) * s))
 	var neg_v := -float(int(rng.randi_range(6, 12) * s))
-	var mul_v := 3.0 if (level_num >= 8 and rng.randf() < 0.1) else 2.0
+	var mul_v := 2.0
 	var options := [
 		[["add", add_v], ["add", big_add]],
 		[["add", add_v], ["mul", mul_v]],
@@ -275,11 +275,33 @@ func _wander(e: Node3D, delta: float) -> void:
 		e.stumble = randf_range(0.25, 0.6)  # trips for a moment
 	var slow := 0.35 if e.stumble > 0.0 else 1.0
 	e.position.z += (GameData.WORLD_SPEED + e.speed * e.speed_mult * slow) * delta
-	var dx: float = e.weave_amp * e.weave_freq * cos(e.weave_freq * e.wander_t + e.weave_phase)
-	if e.position.z > -22.0:
-		dx += clamp(squad.position.x - e.position.x, -1.0, 1.0) * e.chase
+	var dx := 0.0
+	e.turn_timer -= delta
+	match e.pattern:
+		"zigzag":  # sharp left-right switches
+			if e.turn_timer <= 0.0:
+				e.vx = -sign(e.vx) * e.side_speed
+				e.turn_timer = randf_range(0.5, 1.2)
+			dx = e.vx
+		"drift":  # slides diagonally, bounces off the road edges
+			dx = e.vx * 0.8
+		"lunge":  # walks straight, then suddenly dives sideways
+			if e.turn_timer <= 0.0:
+				e.vx = e.side_speed * 2.2 * (1.0 if randf() < 0.5 else -1.0)
+				e.turn_timer = randf_range(1.2, 2.6)
+				e.lunge_t = 0.35
+			e.lunge_t -= delta
+			dx = e.vx if e.lunge_t > 0.0 else 0.0
+		_:  # weave: smooth wide S-curves
+			dx = e.side_speed * 1.2 * cos(e.weave_freq * e.wander_t + e.weave_phase)
+	# right before contact they lurch at you
+	if e.position.z > -4.0:
+		dx += clamp(squad.position.x - e.position.x, -1.0, 1.0) * 2.5
 	var old_x: float = e.position.x
-	e.position.x = clamp(e.position.x + dx * delta * slow, -3.5, 3.5)
+	e.position.x += dx * delta * slow
+	if abs(e.position.x) > 3.4:  # bounce off the road edges
+		e.position.x = clamp(e.position.x, -3.4, 3.4)
+		e.vx = -e.vx
 	# turn to face where it's heading
 	var turn: float = atan2((e.position.x - old_x) / max(delta, 0.001), GameData.WORLD_SPEED)
 	e.rotation.y = lerp_angle(e.rotation.y, PI - turn * 0.8, delta * 6.0)
@@ -287,13 +309,18 @@ func _wander(e: Node3D, delta: float) -> void:
 
 func _move_boss(e: Node3D, delta: float) -> void:
 	var stop_z: float = LINE_Z - squad.radius() - e.hit_radius
+	e.wander_t += delta
+	# the boss stalks you: lumbers toward your side of the road with a heavy sway
+	var target_x: float = squad.position.x + sin(e.wander_t * 0.9) * 1.6
+	e.position.x = clamp(move_toward(e.position.x, target_x, GameData.BOSS_SIDE_SPEED * delta), -3.0, 3.0)
 	if e.position.z < stop_z:
 		e.position.z = min(e.position.z + BOSS_WALK_SPEED * delta, stop_z)
-		e.position.x = move_toward(e.position.x, squad.position.x, 1.0 * delta)
+		e.at_line = false
 	else:
-		# boss reached the squad: it eats soldiers every second while you shoot it point blank
+		# boss reached the squad: it eats soldiers while it's on top of them
 		e.at_line = true
-		e.position.x = squad.position.x
+		if abs(e.position.x - squad.position.x) > e.hit_radius + squad.radius() * 0.6:
+			return  # you dodged out of its reach (but now you have to aim to hit it)
 		_boss_drain += e.power * (1.0 + 0.25 * (level_num - 1)) * delta
 		if _boss_drain >= 1.0:
 			var n := int(_boss_drain)
@@ -340,7 +367,7 @@ func _move_bullets(delta: float) -> void:
 				break
 		if not hit:
 			for g in gates:
-				if g.position.z > -GameData.GATE_HIT_RANGE and abs(node.position.x - g.position.x) < g.width / 2.0 and node.position.z <= g.position.z and old_z >= g.position.z:
+				if abs(node.position.x - g.position.x) < g.width / 2.0 and node.position.z <= g.position.z and old_z >= g.position.z:
 					g.on_hit(1.0)  # each bullet = +1
 					hit = true
 					break
