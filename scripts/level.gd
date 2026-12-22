@@ -27,7 +27,7 @@ var coins_earned := 0.0
 var boss: Node3D = null
 var revived := false
 
-var _bullet_mesh: SphereMesh
+var _bullet_mesh: CapsuleMesh
 var _bullet_mats := {}
 var _next_pair := 0
 var _rng := RandomNumberGenerator.new()
@@ -35,14 +35,28 @@ var _spawn_hp_bonus := 1.0
 var _segments := 1
 var _seg_hp := 1.0  # zombies start each level softer and toughen up as it goes
 var _boss_drain := 0.0
+var _waiting_clear := false
+var _groan_t := 1.0
+var _boss_drain_rate := 1.0
+var _boss_summon := 2.0
 var _hp_mult := 1.0
 var _boss_mult := 1.0
 
 
-func setup(n: int) -> void:
+## mods comes from Campaign.level_mods(): level, hp, crowd, adapt, speed, runners,
+## brutes_every, boss, summon, final, seed. A plain int works too (old endless mode / tests).
+var mods := {}
+
+
+func setup(m) -> void:
+	if typeof(m) == TYPE_INT:
+		m = {"level": m}
+	mods = {"hp": 1.0, "crowd": 1.0, "adapt": 0.0, "speed": 1.0, "runners": 0.2,
+		"brutes_every": false, "boss": 1.0, "summon": 1.0, "final": true, "seed": 0}
+	mods.merge(m, true)
+	var n: int = int(mods.level)
 	level_num = n
-	var k := float(n - 1)
-	_hp_mult = GameData.zombie_hp_mult(n)
+	_hp_mult = GameData.zombie_hp_mult(n) * mods.hp
 	_boss_mult = GameData.boss_hp_mult(n)
 	var gun: Dictionary = GameData.GUNS[Save.data.gun]
 	var troop: Dictionary = GameData.TROOPS[Save.data.troop]
@@ -54,10 +68,14 @@ func setup(n: int) -> void:
 		1.0 + GameData.upgrade_value("damage"),
 		1.0 + GameData.upgrade_value("fire_rate"), self)
 	squad.died.connect(_on_squad_died)
+	# zombies "evolve" to match part of your upgrades (more on harder contracts)
+	_hp_mult *= pow(max(1.0, squad.firepower()), float(mods.adapt))
 
-	_bullet_mesh = SphereMesh.new()
-	_bullet_mesh.radius = 0.07
-	_bullet_mesh.height = 0.14
+	_bullet_mesh = CapsuleMesh.new()  # a stretched streak = tracer
+	_bullet_mesh.radius = 0.05
+	_bullet_mesh.height = 0.8
+	_bullet_mesh.radial_segments = 6
+	_bullet_mesh.rings = 1
 	_build_events()
 
 
@@ -69,10 +87,20 @@ func start() -> void:
 # ---------------- LEVEL LAYOUT ----------------
 # Same level number = same layout every time (seeded random), so levels feel designed.
 
+var _events_total := 1
+
+
+## How far through the district you got (0..1). Used for the "so close!" lose screen.
+func progress() -> float:
+	if boss != null:
+		return 0.9 + 0.1 * (1.0 - boss.hp / boss.max_hp)
+	return clamp(1.0 - float(events.size()) / float(_events_total), 0.0, 1.0)
+
+
 func _build_events() -> void:
 	var rng := RandomNumberGenerator.new()
-	rng.seed = level_num * 7919 + 13
-	_rng.seed = level_num * 104729 + 7
+	rng.seed = level_num * 7919 + 13 + int(mods.seed)
+	_rng.seed = level_num * 104729 + 7 + int(mods.seed)
 	var t := 0.3
 	var segments: int = 5 + int(min(level_num, 12) / 3.0)
 	_segments = segments
@@ -83,7 +111,11 @@ func _build_events() -> void:
 		# ...then a horde comes at you
 		events.append({"t": t, "type": "wave", "i": i})
 		t += 3.6
-	events.append({"t": t + 2.5, "type": "boss"})
+	if mods.final:
+		events.append({"t": t + 2.5, "type": "boss"})
+	else:
+		events.append({"t": t + 1.0, "type": "clear"})  # district ends once the last horde is dead
+	_events_total = max(1, events.size())
 
 
 func _gate_pair(rng: RandomNumberGenerator, i: int) -> Array:
@@ -117,21 +149,24 @@ func _horde(rng: RandomNumberGenerator, i: int) -> Array:
 	var width := rng.randf_range(3.5, 6.6)
 	var center := rng.randf_range(-3.3 + width / 2.0, 3.3 - width / 2.0)
 	var out := _pack(rng, amount, center, width, 0.0)
-	if n >= GameData.ENEMIES.brute.from_level and i % 2 == 1:
+	if n >= GameData.ENEMIES.brute.from_level and (i % 2 == 1 or mods.brutes_every):
 		for b in 1 + int((n - 2) / 4.0):
 			out.append(["brute", rng.randf_range(-2.5, 2.5), -out.size() / 7.0 * 0.7 - 1.5 - b * 2.0])
 	return out
 
 
 ## A tight wall across the whole road, sitting just in front of the gates.
-func _wall(rng: RandomNumberGenerator, i: int) -> Array:
+func _wall(rng: RandomNumberGenerator, i: int, guard_x: float) -> Array:
 	var n := level_num
 	if i == 0:
 		return []  # first gates are free
 	var amount := _amount(GameData.WALL_BASE + n * GameData.WALL_PER_LEVEL, GameData.WALL_PER_POWER)
-	var out := _pack(rng, amount, 0.0, 6.6, 2.5)
+	# 75% of the wall protects the better gate, the rest is a thin line in front of the other one
+	var heavy := int(amount * 0.75)
+	var out := _pack(rng, heavy, guard_x, 3.3, 2.5)
+	out.append_array(_pack(rng, amount - heavy, -guard_x, 3.3, 2.5))
 	if n >= 5 and i % 2 == 0:
-		out.append(["brute", rng.randf_range(-1.5, 1.5), 2.0])
+		out.append(["brute", guard_x + rng.randf_range(-0.8, 0.8), 2.0])
 	return out
 
 
@@ -149,6 +184,7 @@ func _amount(base: float, per_power: float) -> int:
 			alive += 1
 	amount = max(amount * 0.35, amount - alive * GameData.BACKLOG_DISCOUNT)
 	amount *= GameData.crowd_mult(level_num)  # early levels go easy while people learn
+	amount *= float(mods.crowd)
 	_spawn_hp_bonus = max(1.0, amount / GameData.MAX_ZOMBIES_PER_SPAWN)
 	return int(min(amount, GameData.MAX_ZOMBIES_PER_SPAWN))
 
@@ -159,7 +195,7 @@ func _pack(rng: RandomNumberGenerator, amount: int, center: float, width: float,
 	var per_row: int = clamp(int(width / 0.55), 3, 12)
 	for k in amount:
 		var type := "grunt"
-		if level_num >= GameData.ENEMIES.runner.from_level and rng.randf() < 0.2:
+		if level_num >= GameData.ENEMIES.runner.from_level and rng.randf() < float(mods.runners):
 			type = "runner"
 		var col := k % per_row
 		var row := int(k / float(per_row))
@@ -181,6 +217,14 @@ func _process(delta: float) -> void:
 		_move_enemies(delta)
 	if running:
 		_move_bullets(delta)
+	_move_splats(delta)
+	# the horde groans now and then
+	_groan_t -= delta
+	if _groan_t <= 0.0 and enemies.size() > 0:
+		_groan_t = randf_range(1.8, 3.5)
+		Sfx.pick("groan", 3, 0.12)
+	if _waiting_clear and running and enemies.is_empty():
+		_win()
 
 
 var debug := false
@@ -201,16 +245,30 @@ func _run_event(e: Dictionary) -> void:
 				var g: Node3D = GateScript.new()
 				add_child(g)
 				g.setup(e.pair[side][0], e.pair[side][1], 3.5)
+				g.max_value = GameData.gate_max(level_num, e.pair[side][1])
 				g.pair_id = pair_id
 				g.position = Vector3(xs[side], 0, SPAWN_Z)
 				gates.append(g)
-			for item in _wall(_rng, e.i):
+			# the better gate (for your squad right now) gets the thick wall in front of it
+			var better := 0 if gates[gates.size() - 2].apply(squad.count) >= gates[gates.size() - 1].apply(squad.count) else 1
+			for item in _wall(_rng, e.i, xs[better]):
 				_spawn_enemy(item[0], Vector3(item[1], 0, SPAWN_Z + item[2]))
 		"wave":
 			for item in _horde(_rng, e.i):
 				_spawn_enemy(item[0], Vector3(item[1], 0, SPAWN_Z + item[2]))
+		"clear":
+			_waiting_clear = true
 		"boss":
 			boss = _spawn_enemy("boss", Vector3(0, 0, -45.0))
+			Sfx.play("impact")
+			Sfx.play("boss_roar", 0.0)
+			_shake(0.7)
+			Sfx.buzz(200)
+			# boss toughness is sized to YOUR squad right now: it takes about this many seconds
+			# of perfect aim to kill, so missing shots costs you
+			boss.max_hp = squad.dps() * GameData.boss_seconds(level_num) * float(mods.boss)
+			boss.hp = boss.max_hp
+			_boss_drain_rate = max(1.0, squad.count * GameData.boss_drain_pct(level_num))
 			boss_hp_changed.emit(1.0)
 
 
@@ -218,6 +276,7 @@ func _spawn_enemy(type: String, pos: Vector3) -> Node3D:
 	var e: Node3D = EnemyScript.new()
 	add_child(e)
 	e.setup(type, _boss_mult if type == "boss" else _hp_mult * _spawn_hp_bonus * _seg_hp)
+	e.speed *= float(mods.speed)
 	e.position = pos
 	e.rotation.y = PI
 	enemies.append(e)
@@ -248,8 +307,17 @@ func _resolve_pair(pair_id: int) -> void:
 		g.queue_free()
 	if after > before:
 		squad.add(after - before)
+		Meta.track("gates")
+		Meta.track("peak", squad.count)
+		Sfx.play("gate_good", 0.03)
+		Sfx.buzz(18)
+		_float_text("+%d" % (after - before), Color("4cd964"))
 	else:
 		squad.set_count(after)
+		Sfx.play("gate_bad", 0.03)
+		Sfx.buzz(60)
+		_shake(0.25)
+		_float_text("%d" % (after - before), Color("ff3b30"))
 
 
 func _move_enemies(delta: float) -> void:
@@ -310,9 +378,20 @@ func _wander(e: Node3D, delta: float) -> void:
 func _move_boss(e: Node3D, delta: float) -> void:
 	var stop_z: float = LINE_Z - squad.radius() - e.hit_radius
 	e.wander_t += delta
-	# the boss stalks you: lumbers toward your side of the road with a heavy sway
-	var target_x: float = squad.position.x + sin(e.wander_t * 0.9) * 1.6
-	e.position.x = clamp(move_toward(e.position.x, target_x, GameData.BOSS_SIDE_SPEED * delta), -3.0, 3.0)
+	# the boss strafes unpredictably, so you have to chase it with your aim
+	e.turn_timer -= delta
+	if e.turn_timer <= 0.0:
+		e.turn_timer = randf_range(1.0, 2.2)
+		e.vx = randf_range(-3.0, 3.0)  # where it's heading next
+	e.position.x = clamp(move_toward(e.position.x, e.vx, GameData.BOSS_SIDE_SPEED * delta), -3.0, 3.0)
+	# and it keeps calling in packs of zombies
+	_boss_summon -= delta
+	if _boss_summon <= 0.0:
+		_boss_summon = GameData.BOSS_SUMMON_EVERY
+		var pack := int((GameData.BOSS_SUMMON_BASE + GameData.BOSS_SUMMON_PER_LEVEL * level_num) * float(mods.summon))
+		for k in pack:
+			_spawn_enemy("runner" if k % 3 == 0 else "grunt",
+				Vector3(clamp(e.position.x + randf_range(-2.5, 2.5), -3.4, 3.4), 0, e.position.z - 1.0 - randf() * 2.0))
 	if e.position.z < stop_z:
 		e.position.z = min(e.position.z + BOSS_WALK_SPEED * delta, stop_z)
 		e.at_line = false
@@ -321,11 +400,13 @@ func _move_boss(e: Node3D, delta: float) -> void:
 		e.at_line = true
 		if abs(e.position.x - squad.position.x) > e.hit_radius + squad.radius() * 0.6:
 			return  # you dodged out of its reach (but now you have to aim to hit it)
-		_boss_drain += e.power * (1.0 + 0.25 * (level_num - 1)) * delta
+		_boss_drain += _boss_drain_rate * delta
 		if _boss_drain >= 1.0:
 			var n := int(_boss_drain)
 			_boss_drain -= n
 			squad.lose(n)
+			_shake(0.12)
+			Sfx.buzz(25)
 
 
 # ---------------- BULLETS ----------------
@@ -334,19 +415,20 @@ func spawn_bullet(pos: Vector3, angle: float, dmg: float, gun: Dictionary, gain:
 	var node := MeshInstance3D.new()
 	node.mesh = _bullet_mesh
 	if not _bullet_mats.has(gun.color):
+		# bright tracer that blooms (HDR color > 1)
 		var m := StandardMaterial3D.new()
-		m.albedo_color = GameData.color(gun.color)
-		m.emission_enabled = true
-		m.emission = GameData.color(gun.color)
-		m.emission_energy_multiplier = 2.0
 		m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		m.albedo_color = GameData.color(gun.color) * 3.5
 		_bullet_mats[gun.color] = m
 	node.material_override = _bullet_mats[gun.color]
-	if gun.splash > 0.0:
-		node.scale = Vector3.ONE * 2.5
-	node.position = pos
-	add_child(node)
+	node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	var dir := Vector3(sin(angle), 0, -cos(angle))
+	node.position = pos
+	node.rotation = Vector3(-PI / 2.0, -angle, 0)  # lay the streak along its flight path
+	if gun.splash > 0.0:
+		node.scale = Vector3.ONE * 2.2
+	add_child(node)
+	squad.flash_at(pos)
 	bullets.append({"node": node, "vel": dir * gun.speed, "dmg": dmg, "splash": gun.splash, "gain": gain, "dist": 0.0})
 
 
@@ -385,21 +467,104 @@ func _damage(target: Node3D, dmg: float, splash: float) -> void:
 	for e in targets:
 		if e.hit(dmg):
 			coins_earned += e.coins
+			Meta.track("kills")
 			_remove_enemy(e, true)
+			Sfx.pick("zdie", 3, 0.15)
 			if e == boss:
 				boss = null
+				Meta.track("boss")
 				boss_hp_changed.emit(-1.0)
+				Sfx.play("impact")
+				_shake(0.9)
+				Sfx.buzz(250)
 				_win()
-		elif e == boss:
-			boss_hp_changed.emit(e.hp / e.max_hp)
+		else:
+			Sfx.play("hit", 0.2)
+			if e == boss:
+				boss_hp_changed.emit(e.hp / e.max_hp)
 
 
 func _remove_enemy(e: Node3D, killed: bool) -> void:
 	enemies.erase(e)
 	if killed:
+		_splat(e.position, e._base_scale)
 		e.die()
 	else:
 		e.queue_free()
+
+
+# ---------------- JUICE ----------------
+
+func _shake(amount: float) -> void:
+	var m := get_parent()
+	if m and m.has_method("shake"):
+		m.shake(amount)
+
+
+## Big "+12" / "-8" that floats up out of the squad.
+func _float_text(text: String, color: Color) -> void:
+	var l := Label3D.new()
+	l.text = text
+	l.font = load("res://assets/fonts/Oswald.ttf")
+	l.font_size = 170
+	l.outline_size = 36
+	l.modulate = color
+	l.outline_modulate = Color(0, 0, 0, 0.8)
+	l.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	l.no_depth_test = true
+	l.position = squad.position + Vector3(0, 2.2, -0.5)
+	add_child(l)
+	l.scale = Vector3.ONE * 0.4
+	var t := create_tween().set_parallel(true)
+	t.tween_property(l, "scale", Vector3.ONE, 0.25).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	t.tween_property(l, "position:y", l.position.y + 1.6, 1.0)
+	t.tween_property(l, "modulate:a", 0.0, 0.5).set_delay(0.6)
+	t.chain().tween_callback(l.queue_free)
+
+
+# ---------------- GORE SPLATS ----------------
+var _splats: Array[MeshInstance3D] = []
+var _splat_mesh: QuadMesh
+
+
+## Dark blood/goo stain left on the road where a zombie drops (recycled, max 40).
+func _splat(at: Vector3, size: float) -> void:
+	if not _splat_mesh:
+		var tex := GradientTexture2D.new()
+		tex.fill = GradientTexture2D.FILL_RADIAL
+		tex.fill_from = Vector2(0.5, 0.5)
+		tex.fill_to = Vector2(1.0, 0.5)
+		var g := Gradient.new()
+		g.offsets = PackedFloat32Array([0.0, 0.45, 0.75, 1.0])
+		g.colors = PackedColorArray([Color(0.28, 0.02, 0.02, 0.9), Color(0.22, 0.03, 0.02, 0.8), Color(0.15, 0.2, 0.05, 0.4), Color(0, 0, 0, 0)])
+		tex.gradient = g
+		var m := StandardMaterial3D.new()
+		m.albedo_texture = tex
+		m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		_splat_mesh = QuadMesh.new()
+		_splat_mesh.orientation = PlaneMesh.FACE_Y
+		_splat_mesh.size = Vector2(0.7, 0.7)
+		_splat_mesh.material = m
+	var s: MeshInstance3D
+	if _splats.size() >= 40:
+		s = _splats.pop_front()
+	else:
+		s = MeshInstance3D.new()
+		s.mesh = _splat_mesh
+		s.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		add_child(s)
+	_splats.append(s)
+	s.position = Vector3(at.x, 0.015 + _splats.size() * 0.0002, at.z)
+	s.rotation.y = randf() * TAU
+	s.scale = Vector3.ONE * size * randf_range(0.8, 1.3)
+
+
+func _move_splats(delta: float) -> void:
+	if boss != null:
+		return
+	for s in _splats:
+		s.position.z += GameData.WORLD_SPEED * delta
 
 
 # ---------------- WIN / LOSE ----------------

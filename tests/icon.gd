@@ -24,13 +24,13 @@ func _ready() -> void:
 	# zombies behind
 	var spots := [Vector3(-0.75, 0, -1.4), Vector3(0.8, 0, -1.6), Vector3(-0.2, 0, -2.6), Vector3(1.4, 0, -2.8), Vector3(-1.5, 0, -2.5)]
 	for i in spots.size():
-		var z := Models.zombie("brute" if i == 0 else "grunt", i)
+		var z := Models.hero_zombie("brute" if i == 0 else "grunt", i)
 		z.position = spots[i]
 		z.rotation.y = PI + randf_range(-0.3, 0.3)  # facing the camera
 		z.scale = Vector3.ONE * (1.1 if i == 0 else 1.0)
 		add_child(z)
 	# hero trooper up front, facing the camera
-	var t := Models.troop()
+	var t := Models.hero_troop()
 	t.rotation.y = PI - 0.35
 	t.scale = Vector3.ONE * 1.25
 	t.position = Vector3(0.1, 0, 0.2)

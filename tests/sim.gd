@@ -44,6 +44,7 @@ func _ready() -> void:
 		elif a.begins_with("--out="):
 			out_path = a.substr(6)
 	seed(rng.seed)
+	_diff = _pref_diff()
 
 
 var _frames := 0
@@ -56,18 +57,35 @@ func _process(delta: float) -> void:
 		print("trace f=%d state=%s lvl=%d running=%s t=%.1f count=%d enemies=%d events=%d boss=%s" % [_frames, _state, l.level_num, str(l.running), l.time, l.squad.count, l.enemies.size(), l.events.size(), str(l.boss != null)])
 	_wait -= delta
 	if _state == "menu" and _wait <= 0.0:
-		_state = "play"
 		_spend()
+		if not Campaign.in_contract():
+			var next := ""
+			for c in Campaign.CITIES:
+				if Campaign.is_unlocked(c.id) and not Campaign.is_liberated(c.id):
+					next = c.id
+					break
+			if next == "":
+				_finish("done")
+				return
+			Campaign.start_contract(next, _diff)
+		_old_level = main.level
+		main._begin_district()
+		_state = "wait"
+	elif _state == "wait":
 		var lvl: Node3D = main.level
-		_choices.clear()
-		_revived_this_try = false
-		_total_attempts += 1
-		lvl.debug = "--debug" in OS.get_cmdline_user_args()
-		main.play()
-		lvl.won.connect(_on_won.bind(lvl))
-		lvl.lost.connect(_on_lost.bind(lvl))
+		if lvl != null and lvl != _old_level and lvl.running:
+			_state = "play"
+			_choices.clear()
+			_total_attempts += 1
+			lvl.debug = "--debug" in OS.get_cmdline_user_args()
+			lvl.won.connect(_on_won.bind(lvl))
+			lvl.lost.connect(_on_lost.bind(lvl))
 	elif _state == "play":
 		_steer(main.level, delta)
+
+
+var _old_level: Node3D = null
+var _diff := 1
 
 
 # ---------------- playing ----------------
@@ -115,13 +133,22 @@ func _on_won(coins: int, lvl: Node3D) -> void:
 		return
 	_state = "menu"
 	_wait = 0.05
-	var watched := rng.randf() < ad_rate
-	_log(lvl, true, coins * (3 if watched else 1))
 	tries = 0
-	if lvl.level_num >= max_level:
-		_finish("done")
-		return
-	main.claim(coins, 3 if watched else 1)
+	_log(lvl, true, coins)
+	# main._on_won already ran (credited coins, advanced the district / finished the contract)
+	if not Campaign.in_contract():
+		var pay: int = main.ui._pending
+		var watched := rng.randf() < ad_rate
+		Save.add_coins(pay * (2 if watched else 1))
+		_contracts += 1
+		_diff = _pref_diff()
+
+
+var _contracts := 0
+
+
+func _pref_diff() -> int:
+	return {"pro": 2, "avg": 1, "casual": 0}.get(skill, 1)
 
 
 func _on_lost(lvl: Node3D) -> void:
@@ -135,11 +162,15 @@ func _on_lost(lvl: Node3D) -> void:
 	_state = "menu"
 	_wait = 0.05
 	_log(lvl, false, int(lvl.coins_earned) + GameData.lose_bonus(lvl.level_num))
+	Save.add_coins(int(lvl.coins_earned) + GameData.lose_bonus(lvl.level_num))
 	tries += 1
-	if tries >= max_tries:
-		_finish("quit at level %d" % lvl.level_num)
-		return
-	main.retry()
+	if tries >= 4 and _diff > 0:
+		# too hard: back out and take the contract on an easier setting
+		Campaign.abandon()
+		_diff -= 1
+		tries = 0
+	elif tries >= max_tries:
+		_finish("quit at %s" % Campaign.current().get("city", "?"))
 
 
 # ---------------- shopping ----------------
@@ -187,6 +218,7 @@ func _log(lvl: Node3D, won: bool, coins: int) -> void:
 	for id in GameData.UPGRADE_ORDER:
 		ups += Save.upgrade_level(id)
 	log_rows.append({
+		"city": Campaign.current().get("city", "done"), "diff": _diff, "district": int(Campaign.current().get("district", -1)),
 		"level": lvl.level_num, "won": won, "try": tries + 1, "revived": lvl.revived,
 		"peak": lvl.squad.peak_count, "end": lvl.squad.count, "time": snapped(lvl.time, 0.1), "boss": lvl.boss != null, "boss_hp": (lvl.boss.hp / lvl.boss.max_hp) if lvl.boss else -1.0,
 		"coins": coins, "bank": Save.coins(), "upgrades": ups, "gun": Save.data.gun, "troop": Save.data.troop,
@@ -194,7 +226,7 @@ func _log(lvl: Node3D, won: bool, coins: int) -> void:
 
 
 func _finish(reason: String) -> void:
-	var data := {"skill": skill, "seed": rng.seed, "ads": ad_rate, "result": reason, "attempts": _total_attempts, "rows": log_rows}
+	var data := {"contracts": _contracts, "cleared": Save.data.campaign.cleared, "skill": skill, "seed": rng.seed, "ads": ad_rate, "result": reason, "attempts": _total_attempts, "rows": log_rows}
 	if out_path != "":
 		var f := FileAccess.open(out_path, FileAccess.WRITE)
 		f.store_string(JSON.stringify(data))

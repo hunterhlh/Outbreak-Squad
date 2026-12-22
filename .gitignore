@@ -8,3 +8,6 @@ build/
 *.p12
 *.mobileprovision
 private_keys/
+
+# made by plugin exports
+android/

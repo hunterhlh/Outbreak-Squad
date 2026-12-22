@@ -32,7 +32,7 @@ const ENEMIES := {
 	"grunt":  {"hp": 1.2,   "speed": 1.4, "power": 1,  "scale": 1.0, "coins": 0.25, "from_level": 1},
 	"runner": {"hp": 0.8,   "speed": 4.0, "power": 1,  "scale": 0.9, "coins": 0.3,  "from_level": 3},
 	"brute":  {"hp": 20.0,  "speed": 0.5, "power": 3,  "scale": 1.6, "coins": 3.0,  "from_level": 2},
-	"boss":   {"hp": 110.0, "speed": 0.0, "power": 4,  "scale": 3.6, "coins": 30.0, "from_level": 1},
+	"boss":   {"hp": 420.0, "speed": 0.0, "power": 7,  "scale": 3.6, "coins": 30.0, "from_level": 1},
 }
 
 # ---------------- UPGRADES ----------------
@@ -48,11 +48,11 @@ const UPGRADE_ORDER := ["start_troops", "damage", "fire_rate", "coin_bonus"]
 # ---------------- TUNING ----------------
 const WORLD_SPEED := 6.0          # how fast the road (and gates) scroll at you
 # every bullet that hits a "+" or "-" gate adds 1 to it
-# bullets per volley = 1 + log2(squad size): 1 guy = 1, 2 = 2, 5 = 3, 10 = 4, 20 = 5, 50 = 6, 100 = 7
-const SHOTS_LOG_BASE := 2.0
-const MAX_SHOOTERS := 24          # cap per volley (total damage still scales with squad size)
+# shooting soldiers = SHOTS_PER_SQRT x sqrt(squad size): 1 = 1, 5 = 3, 10 = 4, 25 = 6, 50 = 8, 100 = 12
+const SHOTS_PER_SQRT := 1.2
+const MAX_SHOOTERS := 30          # cap per volley (total damage still scales with squad size)
 const MAX_BULLETS_PER_SEC := 80.0 # keeps fast guns from melting phones
-const BULLET_RANGE := 30.0
+const BULLET_RANGE := 48.0  # far enough to hit gates as soon as they appear
 const DAMAGE_COUNT_EXP := 0.7     # squad damage = count^this (so huge crowds are tanky, not instant-win)
 const BASE_START := 1             # soldiers you start each level with (before upgrades)
 
@@ -60,12 +60,15 @@ const BASE_START := 1             # soldiers you start each level with (before u
 # (firepower = squad count ^ DAMAGE_COUNT_EXP)
 const HORDE_BASE := 4.0
 const HORDE_PER_LEVEL := 0.8
-const HORDE_PER_POWER := 3.0
+const HORDE_PER_POWER := 3.9
 const WALL_BASE := 3.0
 const WALL_PER_LEVEL := 0.5
-const WALL_PER_POWER := 2.0
+const WALL_PER_POWER := 2.8
 const MAX_ZOMBIES_PER_SPAWN := 90.0
-const BOSS_SIDE_SPEED := 1.4      # how fast the boss follows you side to side
+const BOSS_SIDE_SPEED := 2.6      # how fast the boss strafes side to side
+const BOSS_SUMMON_EVERY := 3.5    # seconds between zombie packs the boss calls in
+const BOSS_SUMMON_BASE := 5
+const BOSS_SUMMON_PER_LEVEL := 0.5
 const BACKLOG_DISCOUNT := 0.8     # each zombie still alive shrinks the next wave by this much
 const FIREPOWER_CROWD := 0.4      # 0 = upgrades never bring bigger hordes, 1 = hordes fully keep up with you
 
@@ -74,7 +77,7 @@ const FIREPOWER_CROWD := 0.4      # 0 = upgrades never bring bigger hordes, 1 = 
 # Levels 1-3 are a warm-up. After that zombies get tougher every level, faster than
 # you get stronger for free, so upgrades / guns / troops are what keep you winning.
 const EASE := [0.45, 0.55, 0.65, 0.72, 0.77, 0.81, 0.85, 0.88, 0.91, 0.94, 0.97]   # zombie crowd size for levels 1-11
-const HP_LINEAR := 0.1
+const HP_LINEAR := 0.16
 const HP_SQUARE := 0.0025
 const BOSS_LINEAR := 0.25
 const BOSS_SQUARE := 0.003
@@ -90,6 +93,28 @@ const LOSE_BONUS_PER_LEVEL := 6
 
 func lose_bonus(n: int) -> int:
 	return LOSE_BONUS_BASE + LOSE_BONUS_PER_LEVEL * n
+
+
+# every bullet adds +1 to a gate, up to this ceiling, so one gate can't hand you 200 soldiers
+const GATE_MAX_BASE := 12.0
+const GATE_MAX_PER_LEVEL := 0.6
+
+
+func gate_max(n: int, start_value: float) -> float:
+	return max(start_value, 0.0) + GATE_MAX_BASE + GATE_MAX_PER_LEVEL * n
+
+
+# BOSSES: sized to your squad when they show up.
+# boss_seconds = how long it takes to kill with perfect aim; boss_drain_pct = share of your
+# squad it eats per second while it's on top of you.
+func boss_seconds(n: int) -> float:
+	if n <= 3:
+		return 3.0 + n
+	return min(5.0 + 0.15 * n, 13.0)
+
+
+func boss_drain_pct(n: int) -> float:
+	return min(0.045 + 0.0012 * n, 0.1)
 
 
 func crowd_mult(n: int) -> float:

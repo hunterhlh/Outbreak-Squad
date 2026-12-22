@@ -20,6 +20,8 @@ func defaults() -> Dictionary:
 		"upgrades": {"start_troops": 0, "damage": 0, "fire_rate": 0, "coin_bonus": 0},
 		"remove_ads": false,
 		"levels_since_ad": 0,
+		"campaign": {"cleared": {}, "current": {}},
+		"settings": {"sound": true, "music": true, "haptics": true},
 	}
 
 
@@ -32,7 +34,11 @@ func load_game() -> void:
 	if parsed is Dictionary:
 		for k in parsed:
 			data[k] = parsed[k]
-		# make sure new upgrade types exist in old saves
+		# fill in anything newer versions added
+		var d := defaults()
+		for k in d:
+			if not data.has(k):
+				data[k] = d[k]
 		for u in GameData.UPGRADE_ORDER:
 			if not data.upgrades.has(u):
 				data.upgrades[u] = 0

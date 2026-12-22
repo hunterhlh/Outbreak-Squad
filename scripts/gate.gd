@@ -5,6 +5,7 @@ var op := "add"   # "add" or "mul"
 var value := 0.0
 var width := 3.3
 var pair_id := 0
+var max_value := 9999.0   # a "+" gate stops climbing here (set by the level)
 
 var _mat: StandardMaterial3D
 var _label: Label3D
@@ -27,10 +28,14 @@ func setup(operation: String, start_value: float, gate_width: float) -> void:
 	panel.position.y = 1.2
 	add_child(panel)
 
-	var post_mesh := BoxMesh.new()
-	post_mesh.size = Vector3(0.18, 2.7, 0.18)
+	var post_mesh := CylinderMesh.new()  # rounded glowing pillars
+	post_mesh.top_radius = 0.09
+	post_mesh.bottom_radius = 0.11
+	post_mesh.height = 2.7
+	post_mesh.radial_segments = 12
 	var post_mat := StandardMaterial3D.new()
-	post_mat.albedo_color = Color(0.9, 0.9, 0.95)
+	post_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	post_mat.albedo_color = Color(1.6, 1.6, 1.7)
 	for side in [-1, 1]:
 		var post := MeshInstance3D.new()
 		post.mesh = post_mesh
@@ -39,6 +44,7 @@ func setup(operation: String, start_value: float, gate_width: float) -> void:
 		add_child(post)
 
 	_label = Label3D.new()
+	_label.font = load("res://assets/fonts/Oswald.ttf")
 	_label.font_size = 230
 	_label.outline_size = 48
 	_label.outline_modulate = Color(0, 0, 0, 0.55)
@@ -52,13 +58,18 @@ func display_text() -> String:
 	if op == "mul":
 		return "x" + str(int(value))
 	var v := int(round(value))
-	return ("+" if v >= 0 else "") + str(v)
+	var txt := ("+" if v >= 0 else "") + str(v)
+	if value >= max_value:
+		txt += "\nMAX"
+	return txt
 
 
 func on_hit(gain: float) -> void:
 	if op == "mul":
 		return
-	value += gain
+	if value >= max_value:
+		return
+	value = min(value + gain, max_value)
 	_refresh()
 
 
