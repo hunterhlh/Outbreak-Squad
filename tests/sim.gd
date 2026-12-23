@@ -41,6 +41,8 @@ func _ready() -> void:
 			ad_rate = float(a.substr(6))
 		elif a.begins_with("--max="):
 			max_level = int(a.substr(6))
+		elif a.begins_with("--contracts="):
+			max_contracts = int(a.substr(12))
 		elif a.begins_with("--out="):
 			out_path = a.substr(6)
 	seed(rng.seed)
@@ -141,10 +143,13 @@ func _on_won(coins: int, lvl: Node3D) -> void:
 		var watched := rng.randf() < ad_rate
 		Save.add_coins(pay * (2 if watched else 1))
 		_contracts += 1
+		if _contracts >= max_contracts:
+			_finish("contracts done")
 		_diff = _pref_diff()
 
 
 var _contracts := 0
+var max_contracts := 99
 
 
 func _pref_diff() -> int:
@@ -220,7 +225,7 @@ func _log(lvl: Node3D, won: bool, coins: int) -> void:
 	log_rows.append({
 		"city": Campaign.current().get("city", "done"), "diff": _diff, "district": int(Campaign.current().get("district", -1)),
 		"level": lvl.level_num, "won": won, "try": tries + 1, "revived": lvl.revived,
-		"peak": lvl.squad.peak_count, "end": lvl.squad.count, "time": snapped(lvl.time, 0.1), "boss": lvl.boss != null, "boss_hp": (lvl.boss.hp / lvl.boss.max_hp) if lvl.boss else -1.0,
+		"gate": lvl.gate_best, "peak": lvl.squad.peak_count, "end": lvl.squad.count, "time": snapped(lvl.time, 0.1), "boss": lvl.boss != null, "boss_hp": (lvl.boss.hp / lvl.boss.max_hp) if lvl.boss else -1.0,
 		"coins": coins, "bank": Save.coins(), "upgrades": ups, "gun": Save.data.gun, "troop": Save.data.troop,
 	})
 

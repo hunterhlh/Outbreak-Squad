@@ -55,7 +55,6 @@ Difficulty scaling per level is at the top of `setup()` in `level.gd`.
 - `BACKLOG_DISCOUNT`: shrinks a wave if zombies from the last one are still alive (stops avalanches)
 
 ## Gates and bosses
-- Every bullet adds +1 to a gate, up to `GATE_MAX_BASE + GATE_MAX_PER_LEVEL x level` (shows "MAX")
 - `boss_seconds()`: how long a boss takes to kill with perfect aim (sized to your squad)
 - `boss_drain_pct()`: share of your squad a boss eats per second while it's on you
 - `BOSS_SUMMON_*`: zombie packs the boss calls in during the fight
@@ -87,3 +86,6 @@ Every time the player leaves the app, the old reminders are cancelled and new on
 - "<City> needs you!" at 2 days, "infection spreading" at 3 days, "squad waiting" at 7 days, and a last nudge at 14 days
 Rules: nothing between 9pm and 10am, at most one alert every 6 hours, and the badge clears when the app opens.
 The game asks with its own friendly popup after the first city is liberated, and only then shows Apple's permission box. Players can turn alerts off in Settings.
+
+## Gates (Dec 22 rework)
+Gates have no cap anymore, which matches how the ad games do it. They stay balanced because the squad fires fewer bullets that each hit harder: killing power is the same, but gates climb slower. The bullets-per-second cap is 12, with at most 10 shooters (0.7 x sqrt(squad)). Typical gates finish around +15 to +25 early and +30 to +60 mid-campaign. Starting squad upgrades max out at +20.

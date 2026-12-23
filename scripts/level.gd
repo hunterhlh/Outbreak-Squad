@@ -88,6 +88,7 @@ func start() -> void:
 # Same level number = same layout every time (seeded random), so levels feel designed.
 
 var _events_total := 1
+var gate_best := -999.0   # highest "+" gate passed this district (for balance logs)
 
 
 ## How far through the district you got (0..1). Used for the "so close!" lose screen.
@@ -120,8 +121,8 @@ func _build_events() -> void:
 
 func _gate_pair(rng: RandomNumberGenerator, i: int) -> Array:
 	var s := 1.0 + 0.1 * (level_num - 1)
-	var add_v := float(int(rng.randi_range(2, 5) * s))
-	var big_add := float(int(rng.randi_range(5, 9) * s))
+	var add_v := float(int(rng.randi_range(3, 6) * s))
+	var big_add := float(int(rng.randi_range(7, 12) * s))
 	var neg_v := -float(int(rng.randi_range(6, 12) * s))
 	var mul_v := 2.0
 	var options := [
@@ -245,7 +246,6 @@ func _run_event(e: Dictionary) -> void:
 				var g: Node3D = GateScript.new()
 				add_child(g)
 				g.setup(e.pair[side][0], e.pair[side][1], 3.5)
-				g.max_value = GameData.gate_max(level_num, e.pair[side][1])
 				g.pair_id = pair_id
 				g.position = Vector3(xs[side], 0, SPAWN_Z)
 				gates.append(g)
@@ -302,6 +302,8 @@ func _resolve_pair(pair_id: int) -> void:
 			best = g
 	var before: int = squad.count
 	var after: int = best.apply(before)
+	if best.op == "add":
+		gate_best = max(gate_best, best.value)
 	for g in pair:
 		gates.erase(g)
 		g.queue_free()
@@ -389,6 +391,7 @@ func _move_boss(e: Node3D, delta: float) -> void:
 	if _boss_summon <= 0.0:
 		_boss_summon = GameData.BOSS_SUMMON_EVERY
 		var pack := int((GameData.BOSS_SUMMON_BASE + GameData.BOSS_SUMMON_PER_LEVEL * level_num) * float(mods.summon))
+		pack = min(pack, 2 + int(squad.count * 0.3))  # never bury a small squad
 		for k in pack:
 			_spawn_enemy("runner" if k % 3 == 0 else "grunt",
 				Vector3(clamp(e.position.x + randf_range(-2.5, 2.5), -3.4, 3.4), 0, e.position.z - 1.0 - randf() * 2.0))

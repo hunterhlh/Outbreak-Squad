@@ -7,7 +7,7 @@ extends Node
 # adapt = how much zombies "evolve" to match YOUR upgrades (0 = not at all, 1 = fully).
 # Upgrades always help, but on Hard the zombies keep up a lot more.
 const DIFFS := [
-	{"name": "EASY",   "reward": 1.0, "hp": 0.72, "crowd": 0.8,  "adapt": 0.1,  "extra_mutations": 0, "color": "51cf66"},
+	{"name": "EASY",   "reward": 1.0, "hp": 0.6,  "crowd": 0.7,  "adapt": 0.05, "extra_mutations": 0, "color": "51cf66"},
 	{"name": "MEDIUM", "reward": 1.8, "hp": 0.95, "crowd": 0.95, "adapt": 0.3,  "extra_mutations": 0, "color": "fcc419"},
 	{"name": "HARD",   "reward": 3.2, "hp": 1.2,  "crowd": 1.15, "adapt": 0.6,  "extra_mutations": 1, "color": "ff6b6b"},
 ]

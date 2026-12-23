@@ -59,17 +59,13 @@ func display_text() -> String:
 		return "x" + str(int(value))
 	var v := int(round(value))
 	var txt := ("+" if v >= 0 else "") + str(v)
-	if value >= max_value:
-		txt += "\nMAX"
 	return txt
 
 
 func on_hit(gain: float) -> void:
 	if op == "mul":
 		return
-	if value >= max_value:
-		return
-	value = min(value + gain, max_value)
+	value += gain
 	_refresh()
 
 

@@ -6,11 +6,11 @@ extends Node
 # fire_rate = shots per second, damage = per bullet, pellets = bullets per shot,
 # spread = how wide pellets fan out, splash = explosion radius (0 = none)
 const GUNS := {
-	"rifle":   {"name": "Rifle",   "cost": 0,    "fire_rate": 1.25, "damage": 2, "pellets": 1, "spread": 0.0,  "speed": 34.0, "splash": 0.0, "color": "ffe066"},
-	"smg":     {"name": "SMG",     "cost": 750,  "fire_rate": 2.5, "damage": 1.2, "pellets": 1, "spread": 0.05, "speed": 36.0, "splash": 0.0, "color": "8ef0ff"},
-	"shotgun": {"name": "Shotgun", "cost": 2200, "fire_rate": 0.8, "damage": 1.5, "pellets": 4, "spread": 0.18, "speed": 30.0, "splash": 0.0, "color": "ffa94d"},
-	"minigun": {"name": "Minigun", "cost": 6500, "fire_rate": 4.5, "damage": 1, "pellets": 1, "spread": 0.08, "speed": 40.0, "splash": 0.0, "color": "ff6b6b"},
-	"rocket":  {"name": "Rockets", "cost": 15000, "fire_rate": 0.6, "damage": 6, "pellets": 1, "spread": 0.0,  "speed": 24.0, "splash": 2.2, "color": "b197fc"},
+	"rifle":   {"name": "Rifle",   "cost": 0,    "fire_rate": 0.75, "damage": 3.4, "pellets": 1, "spread": 0.0,  "speed": 34.0, "splash": 0.0, "color": "ffe066"},
+	"smg":     {"name": "SMG",     "cost": 750,  "fire_rate": 1.5, "damage": 2.0, "pellets": 1, "spread": 0.05, "speed": 36.0, "splash": 0.0, "color": "8ef0ff"},
+	"shotgun": {"name": "Shotgun", "cost": 2200, "fire_rate": 0.5, "damage": 2.4, "pellets": 4, "spread": 0.18, "speed": 30.0, "splash": 0.0, "color": "ffa94d"},
+	"minigun": {"name": "Minigun", "cost": 6500, "fire_rate": 2.7, "damage": 1.7, "pellets": 1, "spread": 0.08, "speed": 40.0, "splash": 0.0, "color": "ff6b6b"},
+	"rocket":  {"name": "Rockets", "cost": 15000, "fire_rate": 0.4, "damage": 9, "pellets": 1, "spread": 0.0,  "speed": 24.0, "splash": 2.2, "color": "b197fc"},
 }
 const GUN_ORDER := ["rifle", "smg", "shotgun", "minigun", "rocket"]
 
@@ -19,9 +19,9 @@ const GUN_ORDER := ["rifle", "smg", "shotgun", "minigun", "rocket"]
 const TROOPS := {
 	"recruit":  {"name": "Recruits",  "cost": 0,     "damage": 1.0, "fire_rate": 1.0,  "bonus_start": 0},
 	"ranger":   {"name": "Rangers",   "cost": 1500,  "damage": 1.0, "fire_rate": 1.25, "bonus_start": 0},
-	"heavy":    {"name": "Heavies",   "cost": 4000,  "damage": 1.5, "fire_rate": 0.9,  "bonus_start": 2},
-	"commando": {"name": "Commandos", "cost": 10000, "damage": 1.4, "fire_rate": 1.3,  "bonus_start": 3},
-	"cyborg":   {"name": "Cyborgs",   "cost": 22000, "damage": 2.0, "fire_rate": 1.4,  "bonus_start": 5},
+	"heavy":    {"name": "Heavies",   "cost": 4000,  "damage": 1.5, "fire_rate": 0.9,  "bonus_start": 1},
+	"commando": {"name": "Commandos", "cost": 10000, "damage": 1.4, "fire_rate": 1.3,  "bonus_start": 2},
+	"cyborg":   {"name": "Cyborgs",   "cost": 22000, "damage": 2.0, "fire_rate": 1.4,  "bonus_start": 3},
 }
 const TROOP_ORDER := ["recruit", "ranger", "heavy", "commando", "cyborg"]
 
@@ -38,9 +38,9 @@ const ENEMIES := {
 # ---------------- UPGRADES ----------------
 # per_level = how much each level adds (start_troops adds soldiers, others add %)
 const UPGRADES := {
-	"start_troops": {"name": "Starting Squad", "base_cost": 60, "growth": 1.4, "per_level": 1.0,  "max": 60},
+	"start_troops": {"name": "Starting Squad", "base_cost": 60, "growth": 1.55, "per_level": 1.0,  "max": 20},
 	"damage":       {"name": "Damage",         "base_cost": 90, "growth": 1.4, "per_level": 0.10, "max": 60},
-	"fire_rate":    {"name": "Fire Rate",      "base_cost": 90, "growth": 1.4, "per_level": 0.06, "max": 40},
+	"fire_rate":    {"name": "Fire Rate",      "base_cost": 90, "growth": 1.4, "per_level": 0.04, "max": 40},
 	"coin_bonus":   {"name": "Coin Bonus",     "base_cost": 120, "growth": 1.4, "per_level": 0.10, "max": 40},
 }
 const UPGRADE_ORDER := ["start_troops", "damage", "fire_rate", "coin_bonus"]
@@ -48,20 +48,21 @@ const UPGRADE_ORDER := ["start_troops", "damage", "fire_rate", "coin_bonus"]
 # ---------------- TUNING ----------------
 const WORLD_SPEED := 6.0          # how fast the road (and gates) scroll at you
 # every bullet that hits a "+" or "-" gate adds 1 to it
-# shooting soldiers = SHOTS_PER_SQRT x sqrt(squad size): 1 = 1, 5 = 3, 10 = 4, 25 = 6, 50 = 8, 100 = 12
-const SHOTS_PER_SQRT := 1.2
-const MAX_SHOOTERS := 30          # cap per volley (total damage still scales with squad size)
-const MAX_BULLETS_PER_SEC := 80.0 # keeps fast guns from melting phones
-const BULLET_RANGE := 48.0  # far enough to hit gates as soon as they appear
+# shooting soldiers = SHOTS_PER_SQRT x sqrt(squad size): 1 = 1, 9 = 2, 25 = 4, 50 = 5, 100 = 7 (max 10)
+# no cap on gates: they stay sane because bullets are few and heavy (same killing power, slower gate climb)
+const SHOTS_PER_SQRT := 0.7
+const MAX_SHOOTERS := 10          # cap per volley (total damage still scales with squad size)
+const MAX_BULLETS_PER_SEC := 12.0 # keeps fast guns from melting phones
+const BULLET_RANGE := 36.0  # far enough to hit gates as soon as they appear
 const DAMAGE_COUNT_EXP := 0.7     # squad damage = count^this (so huge crowds are tanky, not instant-win)
 const BASE_START := 1             # soldiers you start each level with (before upgrades)
 
 # how many zombies per horde/wall: BASE + level * PER_LEVEL + PER_POWER * (your squad's firepower)
 # (firepower = squad count ^ DAMAGE_COUNT_EXP)
-const HORDE_BASE := 4.0
+const HORDE_BASE := 3.0
 const HORDE_PER_LEVEL := 0.8
 const HORDE_PER_POWER := 3.9
-const WALL_BASE := 3.0
+const WALL_BASE := 2.0
 const WALL_PER_LEVEL := 0.5
 const WALL_PER_POWER := 2.8
 const MAX_ZOMBIES_PER_SPAWN := 90.0
@@ -76,7 +77,7 @@ const FIREPOWER_CROWD := 0.4      # 0 = upgrades never bring bigger hordes, 1 = 
 # ---------------- DIFFICULTY CURVE ----------------
 # Levels 1-3 are a warm-up. After that zombies get tougher every level, faster than
 # you get stronger for free, so upgrades / guns / troops are what keep you winning.
-const EASE := [0.45, 0.55, 0.65, 0.72, 0.77, 0.81, 0.85, 0.88, 0.91, 0.94, 0.97]   # zombie crowd size for levels 1-11
+const EASE := [0.32, 0.4, 0.5, 0.6, 0.77, 0.81, 0.85, 0.88, 0.91, 0.94, 0.97]   # zombie crowd size for levels 1-11
 const HP_LINEAR := 0.16
 const HP_SQUARE := 0.0025
 const BOSS_LINEAR := 0.25
