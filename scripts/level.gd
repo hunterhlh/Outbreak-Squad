@@ -399,10 +399,16 @@ func _move_boss(e: Node3D, delta: float) -> void:
 		e.position.z = min(e.position.z + BOSS_WALK_SPEED * delta, stop_z)
 		e.at_line = false
 	else:
-		# boss reached the squad: it eats soldiers while it's on top of them
+		# boss reached the squad: it hunts you down and slams the ground
+		if not e.at_line:
+			_slam_t = 2.0
+			Sfx.play("boss_roar")
+			_shake(0.3)
 		e.at_line = true
+		e.vx = squad.position.x   # chase the squad instead of wandering
+		_boss_slam(e, delta)
 		if abs(e.position.x - squad.position.x) > e.hit_radius + squad.radius() * 0.6:
-			return  # you dodged out of its reach (but now you have to aim to hit it)
+			return  # out of its claws for now (it's coming though)
 		_boss_drain += _boss_drain_rate * delta
 		if _boss_drain >= 1.0:
 			var n := int(_boss_drain)
@@ -410,6 +416,59 @@ func _move_boss(e: Node3D, delta: float) -> void:
 			squad.lose(n)
 			_shake(0.12)
 			Sfx.buzz(25)
+
+
+var _slam_t := 2.0
+var _slam_ring: MeshInstance3D = null
+var _slam_x := 0.0
+const SLAM_EVERY := 3.2
+const SLAM_WINDUP := 0.9
+const SLAM_RADIUS := 2.2
+
+
+## Every few seconds the boss marks a red circle where you stand, then smashes it.
+## Get out of the circle in time or lose a big chunk of the squad.
+func _boss_slam(e: Node3D, delta: float) -> void:
+	_slam_t -= delta
+	if _slam_ring == null and _slam_t <= SLAM_WINDUP:
+		_slam_x = squad.position.x
+		_slam_ring = MeshInstance3D.new()
+		var cyl := CylinderMesh.new()
+		cyl.top_radius = SLAM_RADIUS
+		cyl.bottom_radius = SLAM_RADIUS
+		cyl.height = 0.02
+		cyl.radial_segments = 40
+		_slam_ring.mesh = cyl
+		var m := StandardMaterial3D.new()
+		m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		m.albedo_color = Color(1.6, 0.1, 0.05, 0.35)
+		_slam_ring.material_override = m
+		_slam_ring.position = Vector3(_slam_x, 0.06, squad.position.z)
+		_slam_ring.scale = Vector3(0.2, 1, 0.2)
+		add_child(_slam_ring)
+		var t := _slam_ring.create_tween()
+		t.tween_property(_slam_ring, "scale", Vector3.ONE, SLAM_WINDUP * 0.8).set_trans(Tween.TRANS_CUBIC)
+		# boss rears up
+		var b := e.create_tween()
+		b.tween_property(e, "position:y", 0.9, SLAM_WINDUP * 0.85).set_trans(Tween.TRANS_SINE)
+		b.tween_property(e, "position:y", 0.0, SLAM_WINDUP * 0.15).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
+		Sfx.play("groan0", 0.1)
+	if _slam_t <= 0.0:
+		_slam_t = SLAM_EVERY
+		Sfx.play("impact")
+		_shake(0.7)
+		Sfx.buzz(90)
+		if abs(squad.position.x - _slam_x) < SLAM_RADIUS:
+			var n: int = max(1, int(ceil(squad.count * min(0.1 + 0.004 * level_num, 0.22))))
+			squad.lose(n)
+			_float_text("-%d" % n, Color("ff3b30"))
+		if _slam_ring:
+			var r := _slam_ring
+			_slam_ring = null
+			var f := r.create_tween()
+			f.tween_property(r, "scale", Vector3(1.3, 1, 1.3), 0.15)
+			f.tween_callback(r.queue_free)
 
 
 # ---------------- BULLETS ----------------
@@ -611,6 +670,11 @@ func revive() -> void:
 	if boss:
 		boss.position.z -= 10.0
 		boss.at_line = false
+		boss.position.y = 0.0
 	_boss_drain = 0.0
+	_slam_t = 2.0
+	if _slam_ring:
+		_slam_ring.queue_free()
+		_slam_ring = null
 	running = true
 	squad.active = true

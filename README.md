@@ -89,3 +89,9 @@ The game asks with its own friendly popup after the first city is liberated, and
 
 ## Gates (Dec 22 rework)
 Gates have no cap anymore, which matches how the ad games do it. They stay balanced because the squad fires fewer bullets that each hit harder: killing power is the same, but gates climb slower. The bullets-per-second cap is 12, with at most 10 shooters (0.7 x sqrt(squad)). Typical gates finish around +15 to +25 early and +30 to +60 mid-campaign. Starting squad upgrades max out at +20.
+
+## Dec 23 update
+- **Accuracy**: every bullet wobbles up to about 4.5° off-target (`BASE_INACCURACY`). The new **Accuracy** upgrade removes 7% of that wobble per level, up to 84% at max.
+- **Boss attacks**: once the boss reaches your squad, it chases you and slams the ground every 3.2 seconds. A red circle appears first, giving you 0.9 seconds to get out. A hit costs 10% to 22% of your squad, depending on the level.
+- **Next city**: the map dock has a big "DEPLOY TO <CITY>" button, and the next contract opens automatically after you liberate a city.
+- **Safe area**: the top bar, HUD, boss bar, shop and dock stay clear of the notch, status bar and home bar. Run with `-- --notch` to preview this on PC.

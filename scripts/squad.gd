@@ -193,8 +193,10 @@ func _fire_one(shooters: int) -> void:
 		x += _soldiers[randi() % min(_soldiers.size(), shooters * 3)].position.x
 	var pellets: int = gun.pellets
 	Sfx.play("shot_heavy" if (pellets > 1 or gun.splash > 0.0) else "shot", 0.12)
+	var wobble: float = GameData.BASE_INACCURACY * (1.0 - GameData.upgrade_value("accuracy"))
 	for p in pellets:
 		var angle: float = randf_range(-gun.spread, gun.spread)
 		if pellets > 1:
 			angle = lerp(-gun.spread, gun.spread, p / float(pellets - 1))
+		angle += randf_range(-wobble, wobble)
 		level.spawn_bullet(Vector3(x, 0.55, -radius() * 0.6), angle, per_bullet, gun, 1.0)

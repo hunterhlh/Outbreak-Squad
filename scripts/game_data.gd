@@ -41,9 +41,10 @@ const UPGRADES := {
 	"start_troops": {"name": "Starting Squad", "base_cost": 60, "growth": 1.55, "per_level": 1.0,  "max": 20},
 	"damage":       {"name": "Damage",         "base_cost": 90, "growth": 1.4, "per_level": 0.10, "max": 60},
 	"fire_rate":    {"name": "Fire Rate",      "base_cost": 90, "growth": 1.4, "per_level": 0.04, "max": 40},
+	"accuracy":     {"name": "Accuracy",       "base_cost": 80, "growth": 1.45, "per_level": 0.07, "max": 12},
 	"coin_bonus":   {"name": "Coin Bonus",     "base_cost": 120, "growth": 1.4, "per_level": 0.10, "max": 40},
 }
-const UPGRADE_ORDER := ["start_troops", "damage", "fire_rate", "coin_bonus"]
+const UPGRADE_ORDER := ["start_troops", "damage", "fire_rate", "accuracy", "coin_bonus"]
 
 # ---------------- TUNING ----------------
 const WORLD_SPEED := 6.0          # how fast the road (and gates) scroll at you
@@ -53,7 +54,9 @@ const WORLD_SPEED := 6.0          # how fast the road (and gates) scroll at you
 const SHOTS_PER_SQRT := 0.7
 const MAX_SHOOTERS := 10          # cap per volley (total damage still scales with squad size)
 const MAX_BULLETS_PER_SEC := 12.0 # keeps fast guns from melting phones
-const BULLET_RANGE := 36.0  # far enough to hit gates as soon as they appear
+const BULLET_RANGE := 36.0
+# every bullet wobbles up to this many radians off-target (~4.5 degrees); each Accuracy level removes 7% of it (max 84%)
+const BASE_INACCURACY := 0.08  # far enough to hit gates as soon as they appear
 const DAMAGE_COUNT_EXP := 0.7     # squad damage = count^this (so huge crowds are tanky, not instant-win)
 const BASE_START := 1             # soldiers you start each level with (before upgrades)
 

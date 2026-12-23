@@ -68,6 +68,12 @@ var _lose_title: Label
 var _tut: Control
 var _tick := 0.0
 var _daily_shown_day := ""
+var _hud_top: Control
+var _side_col: Control
+var _next_btn: Button
+var _safe_top := 0.0
+var _shop_box: Control
+var _safe_bottom := 0.0
 
 
 func _ready() -> void:
@@ -95,6 +101,8 @@ func _ready() -> void:
 	_fade.set_anchors_preset(Control.PRESET_FULL_RECT)
 	_fade.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_root.add_child(_fade)
+	_apply_safe_area()
+	get_viewport().size_changed.connect(_apply_safe_area)
 
 
 func _process(delta: float) -> void:
@@ -155,11 +163,18 @@ func show_map(flash_city := "") -> void:
 	if flash_city != "":
 		_map.flash_city(flash_city)
 	_refresh_side()
+	_refresh_next_btn()
 	# right after a win is when people say yes to alerts
 	if flash_city != "" and Notify.should_ask():
 		await get_tree().create_timer(1.2).timeout
 		if _map_layer.visible:
 			open_alerts_ask()
+		return
+	# just liberated a city: slide the next contract right in so they keep going
+	if flash_city != "" and _frontier_id() != "" and DisplayServer.get_name() != "headless":
+		await get_tree().create_timer(1.6).timeout
+		if _map_layer.visible and not _contract.visible and not _meta.visible:
+			open_contract(_frontier_id())
 		return
 	# first visit of the day: pop the daily supply drop
 	if Meta.daily_available() and _daily_shown_day != Meta.today() and DisplayServer.get_name() != "headless":
@@ -254,7 +269,7 @@ func _build_map() -> void:
 	_dock = PanelContainer.new()
 	_dock.add_theme_stylebox_override("panel", _glass(0, 0.0))
 	_dock.set_anchors_preset(Control.PRESET_BOTTOM_WIDE)
-	_dock.offset_top = -190
+	_dock.offset_top = -290
 	_map_layer.add_child(_dock)
 	var dv := VBoxContainer.new()
 	dv.add_theme_constant_override("separation", 12)
@@ -269,7 +284,18 @@ func _build_map() -> void:
 		var kind: String = info[1]
 		b.pressed.connect(func(): open_shop(kind))
 		row.add_child(b)
-	var hint := _label("TAP AN INFECTED CITY TO TAKE THE CONTRACT", 20, Color(1, 1, 1, 0.45))
+	_next_btn = _button("DEPLOY", HAZARD, 34)
+	_next_btn.add_theme_color_override("font_color", INK)
+	_next_btn.add_theme_color_override("font_hover_color", INK)
+	_next_btn.add_theme_color_override("font_pressed_color", INK)
+	_next_btn.custom_minimum_size.y = 92
+	_next_btn.pressed.connect(func():
+		var id := _frontier_id()
+		if id != "":
+			open_contract(id))
+	dv.add_child(_next_btn)
+	dv.move_child(_next_btn, 0)
+	var hint := _label("OR TAP ANY CITY ON THE MAP", 18, Color(1, 1, 1, 0.4))
 	hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	dv.add_child(hint)
 
@@ -476,6 +502,7 @@ func _build_hud() -> void:
 	top.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	top.add_theme_constant_override("separation", 6)
 	_hud.add_child(top)
+	_hud_top = top
 	var row := HBoxContainer.new()
 	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	top.add_child(row)
@@ -686,6 +713,7 @@ func _build_shop() -> void:
 	v.offset_right = -24
 	v.offset_top = 50
 	v.offset_bottom = -40
+	_shop_box = v
 	v.add_theme_constant_override("separation", 18)
 	_shop.add_child(v)
 	var head := HBoxContainer.new()
@@ -886,7 +914,7 @@ func _toast(text: String, accent := RED) -> void:
 	p.add_theme_stylebox_override("panel", _glass(14, 18.0, accent))
 	p.add_child(l)
 	p.set_anchors_preset(Control.PRESET_CENTER_TOP)
-	p.offset_top = 150
+	p.offset_top = 150 + _safe_top
 	_root.add_child(p)
 	await get_tree().process_frame
 	p.position.x = (get_viewport().get_visible_rect().size.x - p.size.x) / 2.0
@@ -1057,6 +1085,7 @@ func _build_side_buttons() -> void:
 	col.offset_right = -16
 	col.offset_top = 140
 	_map_layer.add_child(col)
+	_side_col = col
 	for info in [["daily", "", "DAILY", HAZARD], ["orders", "", "ORDERS", BLUE], ["crate", "", "CRATE", GREEN]]:
 		var key: String = info[0]
 		var b := _button("", GRAY, 20)
@@ -1464,3 +1493,70 @@ func open_alerts_ask() -> void:
 		Save.save_game()
 		_meta_close())
 	v.add_child(no)
+
+
+# ---------- next city button ----------
+
+func _frontier_id() -> String:
+	for c in Campaign.CITIES:
+		if Campaign.is_unlocked(c.id) and not Campaign.is_liberated(c.id):
+			return c.id
+	return ""
+
+
+func _refresh_next_btn() -> void:
+	if _next_btn == null:
+		return
+	var id := _frontier_id()
+	if id == "":
+		_next_btn.text = "ALL CITIES LIBERATED  •  REPLAY ON HARD"
+		_next_btn.disabled = true
+		return
+	_next_btn.disabled = false
+	_next_btn.text = "▶  DEPLOY TO %s" % String(Campaign.city(id).name).to_upper()
+	_next_btn.pivot_offset = _next_btn.size / 2.0
+	if not _next_btn.has_meta("pulsing"):
+		_next_btn.set_meta("pulsing", true)
+		var t := _next_btn.create_tween().set_loops()
+		t.tween_property(_next_btn, "scale", Vector2(1.03, 1.03), 0.6).set_trans(Tween.TRANS_SINE)
+		t.tween_property(_next_btn, "scale", Vector2.ONE, 0.6).set_trans(Tween.TRANS_SINE)
+
+
+# ---------- keep UI out from under the notch / status bar / home bar ----------
+
+func _apply_safe_area() -> void:
+	var win := DisplayServer.window_get_size()
+	var safe := DisplayServer.get_display_safe_area()
+	var vp := get_viewport().get_visible_rect().size
+	if win.y <= 0 or safe.size.y <= 0:
+		return
+	var k := vp.y / float(win.y)
+	_safe_top = max(0.0, safe.position.y * k)
+	_safe_bottom = max(0.0, (win.y - safe.end.y) * k)
+	if "--notch" in OS.get_cmdline_user_args():
+		_safe_top = 110.0   # preview an iPhone notch on PC
+		_safe_bottom = 60.0
+	elif OS.has_feature("ios") and _safe_top < 1.0:
+		_safe_top = 40.0   # fallback if the phone doesn't report it
+	if _topbar:
+		var sb: StyleBoxFlat = _topbar.get_theme_stylebox("panel").duplicate()
+		sb.content_margin_top = 20 + _safe_top
+		_topbar.add_theme_stylebox_override("panel", sb)
+		_topbar.offset_bottom = 120 + _safe_top
+	if _hud_top:
+		_hud_top.offset_top = max(40.0, _safe_top + 10.0)
+	if _boss_tag:
+		_boss_tag.offset_top = 128 + _safe_top
+	if _boss_bar:
+		_boss_bar.offset_top = 166 + _safe_top
+		_boss_bar.offset_bottom = 186 + _safe_top
+	if _side_col:
+		_side_col.offset_top = 140 + _safe_top
+	if _shop_box:
+		_shop_box.offset_top = 50 + _safe_top
+		_shop_box.offset_bottom = -40 - _safe_bottom
+	if _dock:
+		var db: StyleBoxFlat = _dock.get_theme_stylebox("panel").duplicate()
+		db.content_margin_bottom = 20 + _safe_bottom
+		_dock.add_theme_stylebox_override("panel", db)
+		_dock.offset_top = -290 - _safe_bottom

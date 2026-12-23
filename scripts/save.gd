@@ -17,7 +17,7 @@ func defaults() -> Dictionary:
 		"troop": "recruit",
 		"owned_guns": ["rifle"],
 		"owned_troops": ["recruit"],
-		"upgrades": {"start_troops": 0, "damage": 0, "fire_rate": 0, "coin_bonus": 0},
+		"upgrades": {"start_troops": 0, "damage": 0, "fire_rate": 0, "accuracy": 0, "coin_bonus": 0},
 		"remove_ads": false,
 		"levels_since_ad": 0,
 		"campaign": {"cleared": {}, "current": {}},
